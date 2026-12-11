@@ -11,15 +11,20 @@ COPY packages ./packages
 COPY services ./services
 COPY apps ./apps
 RUN pnpm install --frozen-lockfile
-RUN pnpm build
+RUN pnpm --filter "./packages/*" --workspace-concurrency=2 run --if-present build \
+  && pnpm --filter "./services/*" --filter "./apps/*" --workspace-concurrency=2 run --if-present build
 
 FROM base AS runner
 ENV NODE_ENV=production
+ENV DEBIAN_FRONTEND=noninteractive
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      nginx gettext-base curl ca-certificates ffmpeg \
+      nginx gettext-base curl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
+
+COPY --from=mwader/static-ffmpeg:9.1 /ffmpeg /usr/local/bin/ffmpeg
+COPY --from=mwader/static-ffmpeg:9.1 /ffprobe /usr/local/bin/ffprobe
 
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY packages/contracts/package.json packages/contracts/
