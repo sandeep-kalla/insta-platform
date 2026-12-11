@@ -10,6 +10,11 @@ const EnvSchema = z.object({
   CONTENT_SERVICE_URL: z.string().url(),
   FEED_SERVICE_URL: z.string().url(),
   REALTIME_SERVICE_URL: z.string().url(),
+  S3_ENDPOINT: z.string().url(),
+  S3_REGION: z.string().min(1).default("us-east-1"),
+  S3_BUCKET: z.string().min(1),
+  S3_ACCESS_KEY: z.string().min(1),
+  S3_SECRET_KEY: z.string().min(1),
   CORS_ORIGINS: z.string().default("*"),
 });
 

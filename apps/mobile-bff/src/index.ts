@@ -14,6 +14,7 @@ import { storyRoutes } from "./routes/story.routes.js";
 import { feedRoutes } from "./routes/feed.routes.js";
 import { chatRoutes } from "./routes/chat.routes.js";
 import { notificationRoutes } from "./routes/notification.routes.js";
+import { mediaProxyRoutes } from "./routes/media-proxy.routes.js";
 
 const corsOrigin =
   env.CORS_ORIGINS === "*"
@@ -44,6 +45,7 @@ await app.register(authRoutes);
 await app.register(userRoutes);
 await app.register(socialRoutes);
 await app.register(mediaRoutes);
+await app.register(mediaProxyRoutes);
 await app.register(postRoutes);
 await app.register(storyRoutes);
 await app.register(feedRoutes);
