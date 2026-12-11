@@ -1,0 +1,25 @@
+{
+  "name": "@insta/shared-fastify",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fastify/cors": "^10.0.0",
+    "@fastify/helmet": "^13.0.0",
+    "@fastify/swagger": "^9.4.0",
+    "@insta/shared-errors": "workspace:*",
+    "@insta/shared-logger": "workspace:*",
+    "fastify": "^5.2.0",
+    "fastify-type-provider-zod": "^5.0.0"
+  }
+}

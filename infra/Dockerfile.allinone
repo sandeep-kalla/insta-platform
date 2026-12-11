@@ -1,0 +1,54 @@
+# syntax=docker/dockerfile:1.7
+FROM node:24-slim AS base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN npm install -g pnpm@12.28.0
+
+FROM base AS builder
+WORKDIR /app
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json tsconfig.build.base.json ./
+COPY packages ./packages
+COPY services ./services
+COPY apps ./apps
+RUN pnpm install --frozen-lockfile
+RUN pnpm build
+
+FROM base AS runner
+ENV NODE_ENV=production
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      nginx gettext-base curl ca-certificates ffmpeg \
+  && rm -rf /var/lib/apt/lists/*
+
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY packages/contracts/package.json packages/contracts/
+COPY packages/shared-errors/package.json packages/shared-errors/
+COPY packages/shared-logger/package.json packages/shared-logger/
+COPY packages/shared-fastify/package.json packages/shared-fastify/
+COPY services/identity-graph/package.json services/identity-graph/
+COPY services/content-media/package.json services/content-media/
+COPY services/feed-discovery/package.json services/feed-discovery/
+COPY services/realtime-notify/package.json services/realtime-notify/
+COPY apps/mobile-bff/package.json apps/mobile-bff/
+COPY apps/media-worker/package.json apps/media-worker/
+
+RUN pnpm install --prod --frozen-lockfile
+
+COPY --from=builder /app/packages/contracts/dist ./packages/contracts/dist
+COPY --from=builder /app/packages/shared-errors/dist ./packages/shared-errors/dist
+COPY --from=builder /app/packages/shared-logger/dist ./packages/shared-logger/dist
+COPY --from=builder /app/packages/shared-fastify/dist ./packages/shared-fastify/dist
+COPY --from=builder /app/services/identity-graph/dist ./services/identity-graph/dist
+COPY --from=builder /app/services/content-media/dist ./services/content-media/dist
+COPY --from=builder /app/services/feed-discovery/dist ./services/feed-discovery/dist
+COPY --from=builder /app/services/realtime-notify/dist ./services/realtime-notify/dist
+COPY --from=builder /app/apps/mobile-bff/dist ./apps/mobile-bff/dist
+COPY --from=builder /app/apps/media-worker/dist ./apps/media-worker/dist
+
+COPY infra/nginx/allinone.conf.template /etc/nginx/templates/allinone.conf.template
+COPY infra/start-allinone.sh /usr/local/bin/start-allinone.sh
+RUN chmod +x /usr/local/bin/start-allinone.sh
+
+EXPOSE 10000
+CMD ["/usr/local/bin/start-allinone.sh"]

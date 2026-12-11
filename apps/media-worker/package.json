@@ -1,0 +1,23 @@
+{
+  "name": "@insta/media-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=../../.env src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1188.0",
+    "@insta/contracts": "workspace:*",
+    "@insta/shared-logger": "workspace:*",
+    "blurhash": "^2.0.5",
+    "bullmq": "^6.7.13",
+    "ioredis": "^5.6.0",
+    "pino": "^9.6.0",
+    "sharp": "^0.35.6",
+    "zod": "^4.0.0"
+  }
+}

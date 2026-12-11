@@ -1,0 +1,33 @@
+{
+  "name": "@insta/identity-graph",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=../../.env src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:push": "drizzle-kit push",
+    "db:studio": "drizzle-kit studio",
+    "db:migrate": "drizzle-kit migrate",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "ioredis": "^5.6.0",
+    "@insta/contracts": "workspace:*",
+    "@insta/shared-errors": "workspace:*",
+    "@insta/shared-fastify": "workspace:*",
+    "@node-rs/argon2": "^2.0.2",
+    "drizzle-orm": "^0.41.0",
+    "fastify": "^5.2.0",
+    "jose": "^6.0.10",
+    "pg": "^8.14.1",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.11.11",
+    "dotenv": "^16.4.7",
+    "drizzle-kit": "^0.30.6"
+  }
+}

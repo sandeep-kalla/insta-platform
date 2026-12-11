@@ -1,0 +1,27 @@
+{
+  "name": "insta-platform",
+  "private": true,
+  "packageManager": "pnpm@12.28.0",
+  "scripts": {
+    "dev": "turbo run dev --parallel",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test:e2e": "vitest run tests/e2e",
+    "contracts:export": "node scripts/export-openapi.mjs",
+    "db:generate:all": "pnpm --filter @insta/identity-graph db:generate && pnpm --filter @insta/content-media db:generate && pnpm --filter @insta/realtime-notify db:generate",
+    "db:migrate:all": "pnpm --filter @insta/identity-graph db:migrate && pnpm --filter @insta/content-media db:migrate && pnpm --filter @insta/realtime-notify db:migrate",
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker-compose.yml down",
+    "infra:reset": "docker compose -f infra/docker-compose.yml down -v && docker compose -f infra/docker-compose.yml up -d",
+    "prod:up": "docker compose -f infra/docker-compose.prod.yml up -d --build",
+    "prod:down": "docker compose -f infra/docker-compose.prod.yml down"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "socket.io-client": "^4.8.1",
+    "tsx": "^4.19.0",
+    "turbo": "^2.4.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.0"
+  }
+}

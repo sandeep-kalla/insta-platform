@@ -1,0 +1,226 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: insta
+      POSTGRES_PASSWORD: insta_dev_password
+      POSTGRES_DB: insta_db
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./postgres/init-schemas.sql:/docker-entrypoint-initdb.d/01-init-schemas.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U insta -d insta_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    restart: unless-stopped
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: minioadmin
+      RUSTFS_SECRET_KEY: minioadmin123
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - rustfs_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  rustfs-init:
+    image: amazon/aws-cli:latest
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: minioadmin
+      AWS_SECRET_ACCESS_KEY: minioadmin123
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        aws --endpoint-url http://rustfs:9000 s3api head-bucket --bucket insta-media 2>/dev/null || aws --endpoint-url http://rustfs:9000 s3 mb s3://insta-media
+        printf '%s' '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":"*","Action":["s3:GetObject"],"Resource":["arn:aws:s3:::insta-media/public/*"]}]}' > /tmp/policy.json
+        aws --endpoint-url http://rustfs:9000 s3api put-bucket-policy --bucket insta-media --policy file:///tmp/policy.json
+
+  identity-graph:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.service
+      args:
+        SERVICE_PKG: "@insta/identity-graph"
+        SERVICE_DIR: "services/identity-graph"
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://insta:insta_dev_password@postgres:5432/insta_db
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3001/readyz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  content-media:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.service
+      args:
+        SERVICE_PKG: "@insta/content-media"
+        SERVICE_DIR: "services/content-media"
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://insta:insta_dev_password@postgres:5432/insta_db
+      REDIS_URL: redis://redis:6379
+      S3_ENDPOINT: http://rustfs:9000
+      S3_PUBLIC_BASE_URL: http://localhost:9000/insta-media
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rustfs: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3002/readyz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  feed-discovery:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.service
+      args:
+        SERVICE_PKG: "@insta/feed-discovery"
+        SERVICE_DIR: "services/feed-discovery"
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      NODE_ENV: production
+      REDIS_URL: redis://redis:6379
+      IDENTITY_SERVICE_URL: http://identity-graph:3001
+      CONTENT_SERVICE_URL: http://content-media:3002
+    depends_on:
+      redis: { condition: service_healthy }
+      identity-graph: { condition: service_healthy }
+      content-media: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3003/readyz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  realtime-notify:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.service
+      args:
+        SERVICE_PKG: "@insta/realtime-notify"
+        SERVICE_DIR: "services/realtime-notify"
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://insta:insta_dev_password@postgres:5432/insta_db
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3004/readyz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  media-worker:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.service
+      args:
+        SERVICE_PKG: "@insta/media-worker"
+        SERVICE_DIR: "apps/media-worker"
+        INSTALL_FFMPEG: "true"
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      NODE_ENV: production
+      REDIS_URL: redis://redis:6379
+      CONTENT_SERVICE_URL: http://content-media:3002
+      S3_ENDPOINT: http://rustfs:9000
+      S3_PUBLIC_BASE_URL: http://localhost:9000/insta-media
+    depends_on:
+      redis: { condition: service_healthy }
+      rustfs: { condition: service_healthy }
+      content-media: { condition: service_healthy }
+
+  mobile-bff:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.service
+      args:
+        SERVICE_PKG: "@insta/mobile-bff"
+        SERVICE_DIR: "apps/mobile-bff"
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      NODE_ENV: production
+      REDIS_URL: redis://redis:6379
+      IDENTITY_SERVICE_URL: http://identity-graph:3001
+      CONTENT_SERVICE_URL: http://content-media:3002
+      FEED_SERVICE_URL: http://feed-discovery:3003
+      REALTIME_SERVICE_URL: http://realtime-notify:3004
+    depends_on:
+      redis: { condition: service_healthy }
+      identity-graph: { condition: service_healthy }
+      content-media: { condition: service_healthy }
+      feed-discovery: { condition: service_healthy }
+      realtime-notify: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/readyz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  gateway:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      mobile-bff: { condition: service_healthy }
+      realtime-notify: { condition: service_healthy }
+
+volumes:
+  pg_data:
+  redis_data:
+  rustfs_data:

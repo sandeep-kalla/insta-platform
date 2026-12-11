@@ -1,0 +1,6 @@
+
+# Firebase service account keys
+infra/secrets/
+.env
+node_modules
+.turbo

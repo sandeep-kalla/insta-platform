@@ -1,0 +1,62 @@
+# syntax=docker/dockerfile:1.7
+FROM node:24-slim AS base
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN npm install -g pnpm@12.28.0
+
+# 1) Copy workspace manifests only (maximizes cache reuse across all 6 services)
+FROM base AS manifests
+WORKDIR /app
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY packages/contracts/package.json packages/contracts/
+COPY packages/shared-errors/package.json packages/shared-errors/
+COPY packages/shared-logger/package.json packages/shared-logger/
+COPY packages/shared-fastify/package.json packages/shared-fastify/
+COPY services/identity-graph/package.json services/identity-graph/
+COPY services/content-media/package.json services/content-media/
+COPY services/feed-discovery/package.json services/feed-discovery/
+COPY services/realtime-notify/package.json services/realtime-notify/
+COPY apps/mobile-bff/package.json apps/mobile-bff/
+COPY apps/media-worker/package.json apps/media-worker/
+
+# 2) Install full workspace dependencies ONCE and cache across all services
+FROM manifests AS deps
+RUN pnpm install --frozen-lockfile
+
+# 3) Compile shared packages ONCE, then compile the target service
+FROM deps AS builder
+COPY tsconfig.base.json tsconfig.build.base.json ./
+COPY packages ./packages
+RUN pnpm --filter "./packages/*" build
+ARG SERVICE_PKG
+ARG SERVICE_DIR
+COPY ${SERVICE_DIR} ./${SERVICE_DIR}
+RUN pnpm --filter "${SERVICE_PKG}" build
+
+# 4) Minimal non-root production runtime image
+FROM base AS runner
+ARG INSTALL_FFMPEG=false
+ENV NODE_ENV=production
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
+  && if [ "$INSTALL_FFMPEG" = "true" ]; then apt-get install -y --no-install-recommends ffmpeg; fi \
+  && rm -rf /var/lib/apt/lists/*
+
+ARG SERVICE_PKG
+ARG SERVICE_DIR
+
+COPY --from=manifests /app ./
+RUN pnpm install --prod --frozen-lockfile --filter "${SERVICE_PKG}..."
+
+COPY --from=builder /app/packages/contracts/dist ./packages/contracts/dist
+COPY --from=builder /app/packages/shared-errors/dist ./packages/shared-errors/dist
+COPY --from=builder /app/packages/shared-logger/dist ./packages/shared-logger/dist
+COPY --from=builder /app/packages/shared-fastify/dist ./packages/shared-fastify/dist
+COPY --from=builder /app/${SERVICE_DIR}/dist ./${SERVICE_DIR}/dist
+
+RUN chown -R node:node /app
+USER node
+
+ENV ENTRYPOINT_FILE="/app/${SERVICE_DIR}/dist/index.js"
+CMD ["sh", "-c", "exec node \"$ENTRYPOINT_FILE\""]
