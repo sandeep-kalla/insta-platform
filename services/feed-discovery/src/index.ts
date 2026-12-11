@@ -32,4 +32,4 @@ registerGracefulShutdown(app, async () => {
   await redis.quit();
 });
 
-await app.listen({ port: env.FEED_SERVICE_PORT, host: "0.0.0.0" });
+await app.listen({ port: env.FEED_SERVICE_PORT, host: process.env.HOST ?? "0.0.0.0" });

@@ -35,4 +35,4 @@ registerGracefulShutdown(app, async () => {
   await pool.end();
 });
 
-await app.listen({ port: env.IDENTITY_SERVICE_PORT, host: "0.0.0.0" });
+await app.listen({ port: env.IDENTITY_SERVICE_PORT, host: process.env.HOST ?? "0.0.0.0" });

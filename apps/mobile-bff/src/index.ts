@@ -54,4 +54,4 @@ registerGracefulShutdown(app, async () => {
   await redis.quit();
 });
 
-await app.listen({ port: env.BFF_PORT, host: "0.0.0.0" });
+await app.listen({ port: env.BFF_PORT, host: process.env.HOST ?? "0.0.0.0" });
